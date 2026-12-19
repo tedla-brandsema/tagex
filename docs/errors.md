@@ -1,24 +1,28 @@
 # Errors
 
-Tagex returns structured, typed errors so callers can inspect *where* and *why*
-processing failed rather than parsing strings. Use `errors.As` to reach a
-concrete type and `errors.Is`/`Unwrap` to follow the chain.
+Find the field that failed, identify the operation that failed and decide
+whether to correct the input, the tag or the application code.
+
+## Introduction
+
+A value can fail its rule, or the rule itself can be impossible to run.
+Those cases call for different fixes. Asking a user to re-enter a number
+will never fix a misspelled directive.
+
+Use `errors.As` to find the type of error and `errors.Is` to check for
+a specific underlying error. A field failure normally has three layers.
+
+| Layer | What it tells you | Example from the [Quickstart](quick-start.md#3-run-the-check) |
+| --- | --- | --- |
+| `*tagex.TagError` | Which tag key was selected | `check` |
+| `*tagex.ProcessError` | Where processing failed | Field `Doors`, directive `range` |
+| Specific cause | Why the operation failed | `*tagex.HandleError` wraps the range check's rejection of five |
 
 ## ProcessError
 
-Use `errors.As(err, &pe)` to find the `*ProcessError` describing the stage
-and location of a processing failure, including structural failures.
-Its `Cause` identifies the specific error. (The lower-level [`ProcessParams`](parameters.md#using-parameters-without-directives)
-layer returns its parameter-typed errors directly, not wrapped in
-`*ProcessError`.) Its fields locate the failure:
-
-| Field       | Meaning                                              |
-| ----------- | ---------------------------------------------------- |
-| `Stage`     | `input`, `pre`, `directive`, `param`, `post`, or `struct` |
-| `FieldPath` | dotted path to the field (e.g. `Engine.Cylinders`)   |
-| `Directive` | directive name involved, if any                      |
-| `Param`     | parameter name involved, if any                      |
-| `Cause`     | the underlying error (`Unwrap` returns it)           |
+The following fragment assumes a configured `checkTag`, a `car` and
+the standard `errors` and `log` packages. It works even when a
+`TagError` surrounds the processing error.
 
 ```go
 if err := checkTag.ProcessStruct(&car); err != nil {
@@ -30,84 +34,100 @@ if err := checkTag.ProcessStruct(&car); err != nil {
 }
 ```
 
-A tagged field failure has an outer `*TagError` carrying the offending
-`TagKey`, even when processing a single tag.
+`FieldPath` can include nested fields, indices or map keys.
+`Directive` and `Param` are populated when available. They can be empty,
+especially when processing fails before a field is selected.
 
-## Collecting every error
+| Stage | What to inspect |
+| --- | --- |
+| `StageInput` | The root pointer and supplied tags |
+| `StagePre` | The root's `Before` method |
+| `StageParam` | Argument syntax, required values and conversion |
+| `StageDirective` | The directive name, field type, handler and write-back |
+| `StageStruct` | Nesting depth and possible cycles |
+| `StagePost` | The root's `Success` or `Failure` method |
 
-`ProcessStruct` stops at the first failure. To check a whole struct and report
-every problem at once — the usual need for form validation — use
-`ProcessStructAll` (or `Tag.ProcessStructAll`). It runs every field and returns
-`errors.Join` of the per-field errors, or nil when all pass:
-
-```go
-err := checkTag.ProcessStructAll(&form)
-if joined, ok := err.(interface{ Unwrap() []error }); ok {
-	for _, e := range joined.Unwrap() {
-		var pe *tagex.ProcessError
-		if errors.As(e, &pe) {
-			log.Printf("%s: %v", pe.FieldPath, pe.Cause)
-		}
-	}
-}
-```
-
-Each joined error is still a typed `*ProcessError`/`*TagError`, so `errors.As`
-works on the aggregate and on each element. A structural error such as exceeding
-the nesting limit (`*MaxDepthError`) still stops processing and is returned on
-its own, not joined.
-
-## Error types
-
-| Type                         | Returned when                                              |
-| ---------------------------- | --------------------------------------------------------- |
-| `*ProcessError`              | any failure during processing (wraps the cause)           |
-| `*TagError`                  | a tag's processing failed (carries the tag key)           |
-| `*InvalidTargetError`        | `ProcessStruct` got a value that isn't a pointer to a struct |
-| `*NilTagError`               | `ProcessStruct` got a nil `*Tag`                          |
-| `*HookError`                 | a `Before`/`Success`/`Failure` hook returned an error     |
-| `*HandleError`               | a directive's `Handle` rejected the value (see below)     |
-| `*UnknownDirectiveError`     | a tag value names a directive that isn't registered       |
-| `*EmptyDirectiveNameError`   | `RegisterDirective` got a directive with a blank `Name()` |
-| `*DuplicateDirectiveError`   | `RegisterDirective` got a name already registered on the tag |
-| `*DirectiveParseError`       | a tag value has no directive name                          |
-| `*ParamParseError`           | a tag arg isn't a `key=value` pair                         |
-| `*MissingParamError`         | a required parameter was not provided                     |
-| `*ParamConflictError`        | a `param` sets both `required` and `default`              |
-| `*ConversionError`           | a parameter value couldn't be converted to the field type |
-| `*UnsupportedParamTypeError` | a `param` field has an unsupported type                   |
-| `*TypeMismatchError`         | a directive was applied to a field of the wrong type      |
-| `*FieldAccessError`          | a field value could not be read                           |
-| `*FieldSetError`             | a `MutMode` result could not be written back              |
-| `*MaxDepthError`             | recursion hit the nesting limit (usually cyclic data)     |
-
-Each type can be reached with `errors.As`:
-
-```go
-var missing *tagex.MissingParamError
-if errors.As(err, &missing) {
-	log.Printf("missing parameter %q", missing.Param)
-}
-```
+A direct call to [`ProcessParams`](parameters.md#using-parameters-without-directives)
+returns its own errors without the processing layers above.
 
 ## Validation failures vs. framework errors
 
-Three different failures all surface at `StageDirective`: a directive's `Handle`
-rejecting the value, a `*TypeMismatchError` (directive applied to the wrong field
-type), and a `*FieldSetError` (a `MutMode` result couldn't be written). `Stage`
-alone can't tell them apart. `*HandleError` is the positive marker for the first
-case — a *domain* failure (the value is invalid) rather than a *wiring* bug — so
-you can branch on it:
+`StageDirective` alone cannot tell you whether the handler actually
+ran. A `*tagex.HandleError` means `Handle` returned an error. A type
+mismatch or unknown directive can prevent that call altogether.
+
+If a handler may also fail because a service is unavailable, inspect
+the handler's underlying error before telling a user to change a value.
+For a handler that returns an application-defined `ErrOutOfRange`, the
+following fragment identifies that specific rejection.
 
 ```go
-if err := tag.ProcessStruct(&form); err != nil {
-	var he *tagex.HandleError
-	if errors.As(err, &he) {
-		return badRequest(he)   // a rule fired: surface it to the user
-	}
-	return internalError(err)   // type mismatch / unsettable field: a bug to fix
+var handler *tagex.HandleError
+if errors.As(err, &handler) && errors.Is(handler, ErrOutOfRange) {
+	// Ask the caller to supply a value within the allowed range.
 }
 ```
 
-The value's own error (whatever your `Handle` returned) is available via
-`errors.As` for that type, or through `HandleError`'s `Unwrap`.
+The sample above assumes one failure. The [Quickstart](quick-start.md)
+uses a formatted error instead of a sentinel. You can still inspect
+`handler.Nested` or unwrap `handler` to get the original error.
+
+## Collecting every error
+
+Use `ProcessStructAll` to return several field errors in one call.
+For example, the [order recipe](cookbook.md#report-several-invalid-items)
+reports two invalid quantities with their item indices.
+
+- Within a failing tag, later segments of the same chain are skipped.
+  Other tags and fields can still run, including mutations.
+- With field failures and no structural failure, Tagex passes the joined
+  error to `Failure` once. If that hook is absent or returns `nil`, the
+  caller receives the joined error.
+- A structural failure ends the walk immediately and takes precedence
+  over previously collected field errors.
+- If `Failure` itself fails, inspect [`HookError.Cause`](hooks.md#when-a-hook-fails)
+  to recover the original processing error.
+
+`errors.As` on a joined error finds the first matching error. To inspect
+each field, check for `interface{ Unwrap() []error }` and apply `errors.As`
+to each child. Handle a non-nil, non-joined error too. Map iteration order
+is unspecified, so use field paths to identify failures in map entries.
+
+## Error types
+
+All types below are pointers from package `tagex`. Registration errors
+can occur before a walk begins.
+
+| Type | Meaning |
+| --- | --- |
+| `*EmptyDirectiveNameError` | The registered name is blank. |
+| `*DuplicateDirectiveError` | That registry already has a directive with this name. |
+| `*InvalidTargetError` | The target is not a non-nil pointer to a struct. |
+| `*NilTagError` | One of the supplied tags is nil. |
+| `*ProcessError` | Describes the stage and wraps a cause. |
+| `*TagError` | Identifies the key on a field and wraps its processing error. |
+| `*HookError` | A lifecycle method returned an error. |
+| `*DirectiveParseError` | A nonempty segment has no directive name. |
+| `*UnknownDirectiveError` | The selected registry has no matching directive. |
+| `*ParamParseError` | An argument lacks a valid key and value. |
+| `*MissingParamError` | A required argument is missing. |
+| `*ParamConflictError` | A parameter specifies both `required` and `default`. |
+| `*ConversionError` | The argument could not be converted to the requested type. |
+| `*UnsupportedParamTypeError` | The built-in converter cannot handle this field kind. |
+| `*TypeMismatchError` | The field and handler types are incompatible. |
+| `*FieldAccessError` | A field could not be read or parameter binding received an invalid target. |
+| `*HandleError` | The directive's `Handle` method returned an error. |
+| `*FieldSetError` | A mutation could not be written back. |
+| `*MaxDepthError` | The walk exceeded its nesting limit. |
+
+## If a rule never seems to run
+
+A missing tag key and an unknown directive behave differently. If you
+create a registry for `check` but the field uses `checks`, Tagex skips
+that tag. There is no matching key. If the field uses `check` and names
+an unregistered directive, the lookup returns `*UnknownDirectiveError`.
+
+Check that the field is exported, that the tag is valid Go syntax and
+that you passed the intended registry. Run `go vet ./...` from your
+module folder to catch malformed Go struct tags. A test with a value that
+must fail can catch a misspelled key that is otherwise legal Go.

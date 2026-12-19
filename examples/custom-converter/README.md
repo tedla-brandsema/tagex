@@ -1,14 +1,9 @@
-# custom-converter
+# Convert a list of integers
 
-A `sum` directive that takes a `[]int` parameter — a type the default converter
-doesn't support. The directive implements `ParamConverter` to parse the raw arg
-(`addends=1|2|3`) into a slice.
+From the repository root, run `go run ./examples/custom-converter`.
+The tag supplies `addends=1|2|3` as one string. The directive implements
+`ParamConverter` to parse the list into a slice of integers. Its handler
+adds those values to ten and writes back sixteen.
 
-```bash
-go run ./examples/custom-converter
-```
-
-`Count` starts at 10 and becomes 16 after adding 1, 2, and 3. Because
-`ConvertParam` replaces the default converter for *every* parameter on the
-directive, it handles the `[]int` field itself. See
-[docs/parameters.md](../../docs/parameters.md#custom-conversion-with-paramconverter).
+[Try an invalid addend](../../docs/cookbook.md#parse-a-list-of-numbers) or
+[look up the converter contract](../../docs/parameters.md#custom-conversion-with-paramconverter).

@@ -1,12 +1,8 @@
-# mutate
+# Clamp a volume setting
 
-A `MutMode` `clamp` directive that constrains an `int` field to `[min, max]`. In
-`MutMode`, `Handle`'s return value is written back to the field, so an
-out-of-range value is replaced in place.
+From the repository root, run `go run ./examples/mutate`.
+The program receives a volume of 250. The tag sets a maximum of 100.
+The handler returns 100 and `MutMode` writes it back to the field.
 
-```bash
-go run ./examples/mutate
-```
-
-`Volume` starts at 250 and is clamped to 100. See
-[docs/directives.md](../../docs/directives.md#evalmode-vs-mutmode).
+[Try a negative value](../../docs/cookbook.md#clamp-a-value-to-a-fixed-range)
+or [compare the two modes](../../docs/directives.md#evalmode-vs-mutmode).

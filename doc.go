@@ -1,4 +1,4 @@
-// Package tagex provides an extensible system for applying custom struct tags.
+// Package tagex applies typed operations to Go struct fields selected by custom tags.
 //
 // Requires Go 1.22 or later.
 //
@@ -10,13 +10,13 @@
 // # Typical usage
 //
 //   - Create a Tag with NewTag.
-//   - Implement a Directive[T] for the field type you want to handle.
-//   - Register the directive with MustRegisterDirective (or RegisterDirective,
+//   - Implement Directive[T] on a struct for the field type you want to handle.
+//   - Register a pointer to it with MustRegisterDirective (or RegisterDirective,
 //     which returns an error instead of panicking).
 //   - Call ProcessStruct on a pointer to a struct to execute directives.
 //   - To apply multiple tags in one pass, call tagex.ProcessStruct(data, tag1, tag2, ...).
-//   - Use ProcessStructAll to collect every field failure (returned as errors.Join)
-//     instead of stopping at the first.
+//   - Use ProcessStructAll to collect field errors with errors.Join. Each
+//     failing chain still stops. A structural error ends the entire walk.
 //   - Chain several directives on one field by separating them with ';'
 //     ("trim;length, min=2, max=100"): they run left to right, each MutMode result feeding
 //     the next, and processing stops at the first failing segment.
@@ -31,10 +31,10 @@
 //
 //   - Parameters are read from the tag and assigned to `param`-tagged fields
 //     on the directive.
-//   - A parameter value may be single-quoted to hold ',', ';', '=', or
-//     surrounding whitespace literally (pattern='\d{1,3}'); double an interior
-//     quote (”) for a literal '.
-//   - The default converters support string, int, int64, float64, and bool.
+//   - Single quotes preserve separators and surrounding whitespace in an
+//     argument. For example, with='a,b' supplies one string. Inside a quoted
+//     value use two single quotes for a literal apostrophe.
+//   - Built-in conversion supports string, int, int64, float64 and bool.
 //   - Directives can override conversion by implementing ParamConverter.
 //   - DefaultConvert exposes the built-in conversion for reuse as a fallback.
 //   - ProcessParams exposes this parameter application logic for reuse.
@@ -57,8 +57,8 @@
 // # Concurrency
 //
 //   - Once its directives are registered, a Tag is safe to share and to call
-//     ProcessStruct on from multiple goroutines; Tagex binds parameters on a shallow
+//     ProcessStruct on from multiple goroutines. Tagex binds parameters on a shallow
 //     copy for each invocation. Synchronize any shared state behind references.
-//   - RegisterDirective is the only mutating operation; register during setup,
-//     before processing concurrently.
+//   - Finish registration during setup and leave the key and registered templates
+//     unchanged while processing.
 package tagex

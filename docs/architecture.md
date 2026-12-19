@@ -1,17 +1,42 @@
 # Tagex architecture
 
-Tagex is a single Go package for attaching typed operations to struct
-fields. It separates discovery from behavior. A reflection-based walker
-finds fields and reads metadata. Application code supplies the operations
-that interpret those annotations, whether they check values, transform
-them or do both in sequence.
+Tagex uses reflection to find tagged fields and typed Go methods to
+process their values. A registry connects the two.
 
-Three objects have different lifetimes. A **Tag** holds a registry that
-many calls can share. A **directive** handles one field at a time with
-parameters specific to that invocation. The **root value** owns the data
-being processed and any hooks around the entire operation.
+## Introduction
+
+A field operation needs to know what to do with a value. It shouldn't
+also need to know how to find that value inside every struct that uses
+it. Tagex separates those jobs. A walker inspects the data structure
+and selects a handler. Your handler receives a value of the type it
+declares.
+
+Three pieces of the system have different lifetimes.
+
+| Component | State | Lifetime |
+| --- | --- | --- |
+| Registry (`*Tag`) | One tag key and its named directive templates | Reuse after setup |
+| Directive copy | The settings for one operation on one field | One invocation |
+| Root struct | The data and optional hooks around the walk | Owned by the caller |
 
 ## From tag to handler
+
+Consider the [Quickstart](quick-start.md) field `Doors int` with the tag
+`check:"range, min=2, max=4"`. There are two separate inputs to the
+handler. The annotation tells it which counts are allowed. The current
+car supplies the count to check.
+
+1. The caller passes a car and the registry for `check`. The walker
+   finds `Doors` and reads the tag with that key.
+2. The word `range` selects a registered template. Tagex copies it
+   and puts `2` and `4` into the copy's `Min` and `Max` fields.
+3. For a five-door listing, the handler receives `5`. The range check
+   rejects it. The error carries the path `Doors` and the name `range`.
+   The original value is still five.
+
+If another field uses the same directive with a different upper bound,
+it receives a fresh copy. The first field's settings cannot overwrite
+the second field's integer bounds.
 
 ![A reusable registry supplies a directive template. Field metadata configures a copy. The typed handler receives the field value and only a successful mutation writes back.](assets/dispatch.svg)
 
@@ -33,7 +58,8 @@ respecting quotes around parameter values. Each segment selects a registered
 template. Tagex makes a shallow copy of the directive and binds arguments
 to the copy's `param` fields before calling the handler. Two fields can
 therefore use different bounds without changing the registered template.
-State behind a shared pointer, slice or map still needs synchronization.
+A shallow copy still shares data behind pointers, slices and maps.
+Synchronize access to any shared mutable state.
 
 The [parameter binder](../param.go) handles defaults, required arguments
 and conversion. A `ParamConverter` takes responsibility for conversion
@@ -51,10 +77,11 @@ struct owns the decision to enqueue the job after processing succeeds.
 
 ## Execution order
 
-A call validates the input and holds read locks on the selected registries
-through the walk and hooks. Register directives during setup. Registering
-on a participating tag from a handler or hook would wait for the very
-read lock the current call holds.
+The call checks the root pointer and tags before running any hooks.
+It holds read locks on the selected registries through the walk and hooks.
+Register directives during setup. Registration inside a handler or hook
+on a participating tag would wait for the current call to release its
+own read lock.
 
 The root's optional `Before` runs once. For each exported field the walker
 tries tags in caller order, then descends into the field's current value.
@@ -69,7 +96,7 @@ and joins field errors. A structural failure such as reaching the depth
 limit terminates either walk. [Typed errors](errors.md) preserve the
 processing stage and, where available, the field path, tag and directive.
 
-The outcome selects one post-processing hook. An error from `Success`
+The walk selects at most one post-processing hook on the root. An error from `Success`
 propagates to the caller without invoking `Failure`. The [hook reference](hooks.md)
 also explains how to invoke hooks outside a walk.
 
@@ -82,11 +109,21 @@ Reversing the operations checks the padded string and leaves a two-byte
 result. [Ordering the checks](directives.md#chaining-directives) changes
 which value they evaluate. It cannot provide rollback.
 
-Map entries have an extra write boundary. A struct stored by value in a
-map is processed through an addressable copy. In the example above,
-first-error processing exits before storing the failing entry back.
-Accumulated processing records the error, finishes the entry and stores
-the trimmed name. The [map test](../chain_test.go) checks both outcomes.
+A map adds another step. Go cannot directly assign a field on a struct
+stored by value in a map. Tagex processes a copy of the entry and puts
+it back when processing of that entry finishes.
+
+Suppose `Rows["a"].Name` starts as `"  ab  "` and the chain trims it
+before enforcing the three-byte minimum. The [map test](../chain_test.go)
+checks what the caller sees after the rejection.
+
+| Call | Stored name | Why |
+| --- | --- | --- |
+| `ProcessStruct` | `"  ab  "` | The walk exits before storing the failing entry. |
+| `ProcessStructAll` | `"ab"` | The walk records the error, finishes the entry and stores the copy. |
+
+This difference concerns a struct stored by value. Copies containing
+pointers can still change the data those pointers refer to.
 
 For an all-or-nothing update, process an independent copy and publish it
 only on success. A shallow copy can still share references with the original.

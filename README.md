@@ -1,99 +1,91 @@
 # Tagex
 
-*Tagex* is an extensible library for processing custom struct tags.
+Tagex is a Go library for applying your own operations to struct fields.
+Write the behavior once, select it with a struct tag and reuse it across
+types without writing your own reflection code.
 
 [![Go.Dev reference](https://img.shields.io/badge/go.dev-reference-007d9c?logo=go&logoColor=white&style=flat-square)](https://pkg.go.dev/github.com/tedla-brandsema/tagex)
 ![Tests](https://github.com/tedla-brandsema/tagex/actions/workflows/test.yml/badge.svg)
 [![Go Report Card](https://goreportcard.com/badge/github.com/tedla-brandsema/tagex)](https://goreportcard.com/report/github.com/tedla-brandsema/tagex)
 [![License:MIT](https://img.shields.io/badge/License-MIT-brightgreen.svg)](https://opensource.org/licenses/MIT)
 
-## What Tagex is
+## Introduction
 
-Struct tags are just metadata strings — Go gives you the tag, but acting on it
-means writing reflection by hand for every field, type, and parameter. Tagex
-fills that gap. You implement a typed *directive* once, register it against a tag
-key, and Tagex walks your struct (including nested/embedded structs and slices,
-arrays, and maps of structs) to apply it:
+When several parts of an application accept the same data, each one
+needs to apply the same rules. Copying checks and transformations into
+every import path makes it easy for those paths to disagree.
 
-- **Directives are typed** — `Handle(val int)` only ever sees `int` fields; a
-  mismatch is a typed error, not a panic.
-- **Parameters are declared, not parsed** — tag a directive's own fields with
-  `param` and Tagex fills them, with `required`/`default` semantics and pluggable
-  conversion. Single-quote a value to embed `,`, `;`, or `=` (`pattern='\d{1,3}'`).
-- **Two modes** — `EvalMode` validates a field; `MutMode` writes a transformed
-  value back.
-- **Chained directives** — apply several to one field with `;`
-  (`val:"trim;length, min=3"`); they run left to right, each `MutMode` result
-  feeding the next.
-- **Lifecycle hooks** — run `Before`, `Success`, and `Failure` callbacks around
-  processing.
-- **Structured errors** — failures carry the stage, field path, directive, and
-  parameter so callers can inspect them with `errors.As`.
-- **Safe to share** — once its directives are registered, a `Tag` can be reused
-  across goroutines; `ProcessStruct` keeps per-call state off the shared directives.
+With Tagex, you declare which operation a field needs beside the field
+itself. You implement that operation as a **directive**, a Go type
+with a method that accepts the field value.
+Tagex finds the fields, converts the tag arguments and calls the
+directives when your application asks it to process the struct.
+
+A directive can inspect a value or write a replacement. You can run
+several in sequence, choose a different implementation for a particular
+call and collect errors across nested structs and collections. Hooks on
+the root let you act on the outcome of the whole call.
+
+### Prerequisites
+
+Use [Go 1.22 or newer](https://go.dev/dl/). Run `go version` to check.
+Tagex is a library. You add it to a Go module.
 
 ## Installing
 
-Requires **Go 1.22** or later.
+In an existing module, run this command from the folder containing `go.mod`.
 
-```bash
+```sh
 go get github.com/tedla-brandsema/tagex@v0.5.0
 ```
 
-```go
-import "github.com/tedla-brandsema/tagex"
-```
+Starting without a project? The [Quickstart](docs/quick-start.md)
+explains how to create a module and run a complete program.
 
-## Quick start
+## Quickstart
 
-Implement `Directive[T]` for the field type, create a tag with
-`tagex.NewTag` and register the handler under its name. For example,
-after defining the [range directive and Car](examples/validate/main.go),
-the caller connects them in three steps.
+This example tags a door count for review if it falls outside the range
+from two through four.
 
 ```go
-check := tagex.NewTag("check")
-tagex.MustRegisterDirective(check, &RangeDirective{})
-err := check.ProcessStruct(&car)
+type Car struct {
+	Doors int `check:"range, min=2, max=4"`
+}
 ```
 
-Pass several tags to `tagex.ProcessStruct(&car, check, other)` for a single
-walk, or use `ProcessStructAll` to collect field errors.
+The application defines what `range` means. In the
+[complete program](https://raw.githubusercontent.com/tedla-brandsema/tagex/29cd98d808f1a81192c01172a857e267a06bda48/examples/validate/main.go), the directive compares
+the door count with the two bounds. The caller registers it under
+`check` and passes a pointer to each car.
 
-Run `go run ./examples/validate` from the repository root. The same range
-directive accepts four doors and rejects five. Follow the [worked example](docs/quick-start.md)
-to see how the tag selects the rule and supplies its bounds.
-
-[Overview](docs/index.md) · [Learn](docs/quick-start.md) · [Reference](docs/index.md#reference) · [Cookbook](docs/cookbook.md) · [Architecture](docs/architecture.md)
-
-## Core concepts
-
-- **[Directives](docs/directives.md)** — the `Directive[T]` interface, `EvalMode`
-  vs `MutMode`, multiple tags in one pass, and nested structs/collections.
-- **[Parameters](docs/parameters.md)** — `param` tags, the `required`/`default`
-  matrix, default conversion, and custom conversion via `ParamConverter`.
-- **[Lifecycle hooks](docs/hooks.md)** — `Before`, `Success`, and `Failure`.
-- **[Errors](docs/errors.md)** — the typed error model and how to inspect it.
-
-## Examples
-
-Runnable programs in [examples/](examples/) — run one with `go run ./examples/<name>`:
-
-- [policy](examples/policy/) — apply different worker limits to the same job type and queue only successful jobs.
-- [validate](examples/validate/) — an `EvalMode` directive that checks a field without changing it.
-- [mutate](examples/mutate/) — a `MutMode` directive whose result is written back to the field.
-- [chained](examples/chained/) — several directives on one field with `;`, run left to right.
-- [custom-converter](examples/custom-converter/) — a directive implementing `ParamConverter` for a `[]int` parameter.
+If you have a checkout, run `go run ./examples/validate` from the
+repository root. The first listing passes. The second reports that
+five is outside the configured range. The original count stays intact.
 
 ## Documentation
 
-Full documentation is in [docs/](docs/index.md). Package reference and Go testable
-examples render on [pkg.go.dev](https://pkg.go.dev/github.com/tedla-brandsema/tagex).
+- [Overview](docs/index.md) explains when to use Tagex.
+- [Quickstart](docs/quick-start.md) walks through the range check.
+- [Architecture](docs/architecture.md) shows how the registry, handler and root interact.
+- [Cookbook](docs/cookbook.md) gives runnable recipes for transformations, policies and error reporting.
+- [API reference](docs/reference.md) covers the processing functions and their contracts.
+
+## Core concepts
+
+- [Directives](docs/directives.md) explains registration, types, chaining and nested fields.
+- [Errors](docs/errors.md) shows how to identify a failure without parsing messages.
+- [Lifecycle hooks](docs/hooks.md) covers `Before`, `Success` and `Failure`.
+- [Parameters](docs/parameters.md) covers defaults, quoting and custom conversion.
+
+## Examples
+
+The [examples directory](examples/README.md) lists programs you can run
+from a checkout. For exported signatures and Go examples, see
+[pkg.go.dev](https://pkg.go.dev/github.com/tedla-brandsema/tagex@v0.5.0).
 
 ## Status
 
-Tagex is **pre-1.0 (0.x)**: the API is still settling, and breaking changes bump
-the minor version. See the [changelog](CHANGELOG.md) for what changed and the
+Tagex is **pre-1.0 (0.x)**. Breaking changes bump the minor version. See the [changelog](CHANGELOG.md) for what changed and the
 full stability policy, and pin a version.
 
 ## License

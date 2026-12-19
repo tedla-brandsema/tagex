@@ -1,7 +1,16 @@
 # Directives
 
-A directive is a named, typed operation applied to a struct field. It implements
-the generic `Directive[T]` interface, where `T` is the field type it handles:
+A directive is a named operation on a field of a particular Go type.
+It can inspect the value, reject it or supply a replacement.
+
+## Introduction
+
+A field declaration identifies the operation to run. Your application
+provides the implementation. A label such as `range` or `trim` has no
+behavior until you register a directive under that name.
+
+Here is the interface defined by Tagex. The type parameter `T` is the
+type your handler receives and returns.
 
 ```go
 type Directive[T any] interface {
@@ -11,138 +20,142 @@ type Directive[T any] interface {
 }
 ```
 
-- `Name()` is the identifier used in a tag value (`check:"range, ..."` selects the
-  directive named `range`).
-- `Mode()` decides whether `Handle`'s return value is written back (see below).
-- `Handle(val T)` does the work and returns the (possibly new) value and an error.
+| Method | What Tagex uses it for |
+| --- | --- |
+| `Name` | The lookup name inside one registry. Return a stable name without surrounding spaces. |
+| `Mode` | Whether to assign a successful result back to the field. |
+| `Handle` | The operation itself. Returning an error stops the current chain. |
 
-Register a directive against a tag key, then process a struct pointer:
+## Register the implementation
+
+This fragment uses the `Car` and `RangeDirective` types from the
+[Quickstart](quick-start.md#1-save-the-program).
 
 ```go
-checkTag := tagex.NewTag("check")
-tagex.MustRegisterDirective(checkTag, &RangeDirective{})
-err := checkTag.ProcessStruct(&car)
+check := tagex.NewTag("check")
+tagex.MustRegisterDirective(check, &RangeDirective{})
+err := check.ProcessStruct(&car)
 ```
 
-Both register functions infer `T` from the directive, so the call site needs no
-explicit type argument.
+`check` selects the tag key. `RangeDirective.Name()` returns `range`,
+so the annotation `check:"range, min=2, max=4"` selects that directive.
+Tagex infers the type argument from the directive's methods.
 
-`RegisterDirective` returns an error if the directive's `Name()` is blank
-(`*EmptyDirectiveNameError`) or already registered on the tag
-(`*DuplicateDirectiveError`) — both are setup-time programming mistakes.
-`MustRegisterDirective` is the same call but panics on that error, which is what
-you want for registration done once at startup (it fails fast at boot rather
-than silently). Use `RegisterDirective` and handle the error only if you
-register dynamically at runtime.
+Use a pointer to a struct even when the directive has no parameters.
+Tagex calls [the parameter binder](parameters.md) before every handler,
+and it requires a struct pointer. A value with value-receiver methods
+can satisfy the interface yet fail when Tagex tries to bind parameters.
+
+A blank name causes `*EmptyDirectiveNameError`. A second registration
+with the same name on the same tag causes `*DuplicateDirectiveError`.
+[Choose the registration function](reference.md#register-a-directive)
+according to how your application should handle setup errors.
 
 ## EvalMode vs MutMode
 
-`Mode()` returns one of two constants:
+| Mode | On a successful call to `Handle` | Typical use |
+| --- | --- | --- |
+| `EvalMode` | Checks the error and discards the returned value | Flag an invalid count for review |
+| `MutMode` | Assigns the returned value to the field | Trim a username or cap a setting |
 
-| Mode       | `Handle` return value | Use for                            |
-| ---------- | --------------------- | ---------------------------------- |
-| `EvalMode` | ignored               | validation / inspection            |
-| `MutMode`  | written back to field | normalization / transformation     |
+An error prevents assignment of that handler's return value in either
+mode. `EvalMode` does not make the input immutable. A handler can still
+change the contents of a map, a slice or a value behind a pointer.
 
-In `MutMode` the field must be settable (it is, when you pass a pointer to the
-struct). A `MutMode` directive that returns a different value replaces the field:
+For example, the [volume directive](cookbook.md#clamp-a-value-to-a-fixed-range)
+supplies the closest allowed value. These methods belong to its
+`ClampDirective` type.
 
 ```go
-func (d *ClampDirective) Mode() tagex.DirectiveMode { return tagex.MutMode }
+func (*ClampDirective) Mode() tagex.DirectiveMode { return tagex.MutMode }
+
 func (d *ClampDirective) Handle(val int) (int, error) {
-	return min(max(val, d.Min), d.Max), nil // value is clamped in place
+	return min(max(val, d.Min), d.Max), nil
 }
 ```
 
 ## Chaining directives
 
-Several directives can be applied to one field by separating them with `;`. They
-run **left to right**, and each `MutMode` segment's written-back value is what the
-next segment sees:
+Separate operations on one field with `;`. Tagex runs them from left
+to right. A successful mutation becomes the input to the next operation.
 
-```go
-type User struct {
-	Name string `val:"trim;length, min=3, max=20"`
-}
-```
+For a username containing `"  Ada  "`, the [account import](cookbook.md#normalize-a-name)
+can give two different results with the same three operations.
 
-Here `trim` (a `MutMode` directive) runs first and its result is what `length`
-then validates. Order is significant: `trim;length, min=3` is **not** the same as
-`length, min=3;trim` — the first checks the trimmed length, the second the raw
-length. Stray separators are ignored, so a leading, doubled, or trailing `;`
-(`;trim;;length;`) is harmless.
+| Tag value | What happens |
+| --- | --- |
+| `trim;lower;maxlen, n=3` | The check receives `ada` and passes. |
+| `maxlen, n=3;trim;lower` | The check receives the padded name and fails. Neither mutation runs. |
 
-A chain **stops at the first failing segment** and reports that one error; later
-segments do not run. Each segment uses its own per-call copy of the directive, so
-chained directives never share parameter state.
+A failure stops the chain, including under `ProcessStructAll`. If a
+previous operation already changed the field, its effect can remain.
+See [map entries and partial changes](architecture.md#mutation-and-recovery).
 
-Two consequences worth knowing:
-
-- **Reserved characters.** `,` separates pairs and `;` chains directives. To use
-  either literally in a parameter value — or `=`, or significant whitespace —
-  wrap the value in single quotes (`pattern='\d{1,3}'`); double an interior quote
-  as `''`. See [Quoting values](parameters.md#quoting-values).
-- **Partial mutation under `ProcessStructAll`.** Because a chain stops mid-way on
-  failure, a `MutMode` segment that already ran has still written to the field.
-  Under `ProcessStructAll` (which records the error and continues to other
-  fields), that field keeps its partially transformed value. `ProcessStruct`
-  can also leave partial changes. See [map write-back and recovery](architecture.md#mutation-and-recovery)
-  for when those changes reach the original value. Reversing the chain
-  changes the input to the check and cannot guarantee an atomic update.
-
-For a runnable program, see the [chained example](../examples/chained/).
+Empty segments are skipped. To put a literal separator inside a parameter,
+[quote its value](parameters.md#quoting-values).
 
 ## Field type and `T`
 
-`Handle(val T)` fixes the field type the directive accepts. Applying a directive
-to a field of a different type fails with a `*TypeMismatchError`. A directive for
-`int` fields declares `Handle(val int) (int, error)`; one for `string` declares
-`Handle(val string) (string, error)`.
+Use the field's declared type for `T`. Tagex does not convert an `int64`
+field to `int` for a handler, even if its value fits. A named type such
+as `type Quantity int` is distinct from `int`. A mismatch produces
+`*TypeMismatchError` before `Handle` runs.
+
+For an interface field, the handler's result type must be assignable
+to that field and the current value must satisfy the handler's type.
+An interface field is a traversal boundary even when its dynamic value
+is a struct.
 
 ## Multiple tags in one pass
 
-Register directives under different keys and process them together:
+To normalize and then check each field, supply the registries in that
+order. This fragment assumes `clean` and `check` are registered tags.
 
 ```go
-err := tagex.ProcessStruct(&data, checkTag, normalizeTag)
+err := tagex.ProcessStruct(&data, clean, check)
 ```
 
-`Tag.ProcessStruct(&data)` is shorthand for the single-tag case.
+Tagex applies both tags to the first field before visiting the second.
+If a check depends on all fields having been normalized, run two
+separate passes and check the first error before starting the second.
+Each pass invokes the [root hooks](hooks.md) again.
 
 ## Nested structs and collections
 
-Processing recurses into exported fields, descending through:
+The walk visits exported fields in declaration order. It applies the
+field's own tags before descending, even if the field is a pointer or a
+collection. An untagged parent can contain tagged fields.
 
-- nested structs and non-nil pointers (`Engine`, `*Engine`);
-- slices and arrays of structs/pointers (`Wheels []Wheel`);
-- maps with struct/pointer values (`ByVIN map[string]Car`).
+| Field shape | Which values Tagex visits |
+| --- | --- |
+| Named or embedded struct | Its exported fields |
+| Pointer | The pointed-to value, if present |
+| Slice or array | Elements in index order |
+| Map | Values in unspecified order. Keys are skipped. |
+| Interface | Only the field itself |
 
-Field paths in errors use dotted notation with indices for elements and keys, so
-a failure deep in a collection is reported with its full path — `Wheels[2].PSI`,
-`ByVIN[1HGCM].Doors`. `MutMode` directives write back through all of these,
-including map values when processing of the entry completes. Map iteration order
-is unspecified, so the first reported map failure can vary.
+A tag on a slice must handle the slice. To check a field on every
+element, place the tag on that field in the element type. The
+[order example](cookbook.md#report-several-invalid-items) produces paths
+such as `Items[2].Quantity`. A map entry might yield `ByVIN[1HGCM].Doors`.
 
-Not recursed: interface-typed fields, and map *keys*. Recursion is bounded: a
-self-referential graph (a value that reaches itself through a pointer, slice, or
-map) stops at a generous depth limit and returns a `*ProcessError` wrapping a
-`*MaxDepthError` rather than overflowing the stack, so a sufficiently deep acyclic value can also reach the limit.
+A recursion depth limit of 1,000 bounds the walk. Pointers and collection
+elements also contribute to depth. Cyclic data and sufficiently deep
+acyclic data can both produce `*MaxDepthError`.
 
 ## Concurrency
 
-A `Tag` is safe to share across goroutines once its directives are registered.
-Registering directives is the only operation that mutates a `Tag`, so register
-all directives during setup; after that, any number of goroutines may call
-`ProcessStruct` on the same `Tag` concurrently. Per-call parameter state is kept
-on a per-invocation copy of the directive, never on the shared registered
-instance. The copy is shallow. Synchronize shared state behind pointers,
-slices or maps yourself, and avoid concurrent writes to the same input.
+Finish registration before processing. Reuse a configured `*Tag` across
+goroutines with independent inputs. Leave its key and registered templates
+unchanged. A handler or hook that tries to register on a tag participating
+in the current call can block indefinitely.
+
+Each directive invocation gets a shallow copy. Scalar parameters belong
+to that invocation. Protect mutable state shared through maps, slices or
+pointers and coordinate access to any shared input.
 
 ## Notes
 
-- **Unexported fields are skipped.** A tag on an unexported field is ignored —
-  the same reflection limitation as `encoding/json`. Export the field for it to
-  be processed.
-- **Panics in your code propagate.** If your `Handle` or `ConvertParam` panics,
-  Tagex does not recover it; the panic surfaces to the caller of `ProcessStruct`.
-  Return an error for expected failures.
+- Unexported target fields are skipped. Export the field if it needs processing.
+- Panics in application handlers and converters propagate to the caller.
+  Return errors for expected failures.

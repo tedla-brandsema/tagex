@@ -12,26 +12,30 @@ breaking change bumps the **minor** version (`0.x.0`) and is called out below
 under *Changed* or *Removed* with a migration note; patch releases (`0.x.y`) are
 additive or fixes only. Pin a version.
 
-`1.0` will mean the public surface — `NewTag`, `RegisterDirective`,
-`ProcessStruct`, `Directive`, the lifecycle hooks, and the error types — is
-frozen, and breaking changes thereafter require a major bump.
+At `1.0` the public API will be stable. Changes that break compatibility
+in `NewTag`, `RegisterDirective`, `ProcessStruct`, `Directive`, the
+lifecycle hooks or the error types will require a new major version.
 
 ## [Unreleased]
 
 ### Added
 
-- A worker policy example and checked conversions for byte and duration limits.
-- An illustrated account of typed dispatch and tests for map write-back after a chain fails.
-- A tested range lesson, practical recipes and an illustrated execution model.
-- Checks for stale examples, local documentation links and diagram assets.
+- A Quickstart with a standalone Go module and a downloadable range example.
+- Seven cookbook recipes, including runnable programs for quoted labels,
+  collecting errors across order items and choosing worker limits at runtime.
+- An API reference and illustrated explanations of directive dispatch,
+  execution order and map updates after a chain fails.
+- Checks for guide examples, reader edits, links, diagrams and conversion
+  of byte and duration limits.
 
 ### Changed
 
-- Clarified when failure hooks run and how to inspect tagged field errors.
+- Clarified when failure hooks run and how to distinguish handler errors
+  from configuration problems.
 
 ## [0.5.0] - 2026-06-27
 
-Contains a breaking change — see *Changed*. Still pre-1.0; see *Stability*.
+Contains a breaking change. See *Changed* and *Stability*.
 
 ### Added
 - Directive chaining: apply several directives to one field by separating them
@@ -48,8 +52,7 @@ Contains a breaking change — see *Changed*. Still pre-1.0; see *Stability*.
 ### Changed
 - A parameter value may contain `=`: `kv` splits on the first `=` only, so
   `pattern=a=b` parses as key `pattern`, value `a=b`. Previously a value with a
-  second `=` was rejected. Additive — every previously-valid tag parses
-  identically.
+  second `=` was rejected. Previously valid tags parse identically.
 - **Breaking:** surrounding single quotes in a parameter value are now syntax,
   not data. A value previously read literally with its quotes (`default='hi'` →
   `'hi'`) is now unquoted (`→ hi`). Migrate by dropping quotes you meant
@@ -67,21 +70,21 @@ Contains a breaking change — see *Changed*. Still pre-1.0; see *Stability*.
 
 ## [0.4.0] - 2026-06-26
 
-Contains breaking changes — see *Changed*. Still pre-1.0; see *Stability*.
+Contains breaking changes. See *Changed* and *Stability*.
 
 ### Added
 - Recursion into slices, arrays, and maps of structs/pointers. Errors carry
   indexed paths (`Items[2].SKU`, `ByID[key].N`), and `MutMode` directives write
   back through all of them, including map values.
 - `DefaultConvert` is now exported, so a `ParamConverter` can fall back to the
-  built-in primitive conversion — or map primitive tag args without registering
+  built-in primitive conversion or map primitive tag args without registering
   a directive.
 - Fuzz tests for the tag parser (`kv`, `splitTagValue`).
 - A documentation set: rewritten README, a `docs/` guide, and runnable programs
   under `examples/`.
 - Documented concurrency guarantee: a `Tag` is safe to share and `ProcessStruct`
   across goroutines once its directives are registered.
-- `MustRegisterDirective`, which panics on a registration error — convenient for
+- `MustRegisterDirective`, which panics on a registration error. This suits
   the common case of registering at startup.
 
 ### Changed
@@ -91,13 +94,13 @@ Contains breaking changes — see *Changed*. Still pre-1.0; see *Stability*.
 - **Breaking:** `ProcessStruct` and `Tag.ProcessStruct` return only `error`; the
   redundant `bool` (always `err == nil`) is gone. Replace `ok, err :=` with
   `err :=`.
-- **Breaking:** `RegisterDirective` now returns an `error` — an
+- **Breaking:** `RegisterDirective` now returns an `error`, either an
   `*EmptyDirectiveNameError` for a blank directive name, or a
   `*DuplicateDirectiveError` when a name is already registered (previously it
   overwrote silently). Setup-time callers can switch to `MustRegisterDirective`,
   which panics on that error.
 - **Breaking:** `InvokePreProcessor` / `InvokeSuccessPostProcessor` /
-  `InvokeFailurePostProcessor` no longer require a pointer to a struct — they run
+  `InvokeFailurePostProcessor` no longer require a pointer to a struct. They run
   the hook if the value implements the interface and no-op otherwise, on any
   type. The lifecycle interfaces and these functions now live in `lifecycle.go`.
 - `HandleError` is now a first-class, documented error type (pointer receiver
@@ -108,7 +111,7 @@ Contains breaking changes — see *Changed*. Still pre-1.0; see *Stability*.
   the package docs.
 - Collections that were previously skipped are now processed, so invalid
   elements inside slices/arrays/maps surface validation errors they didn't
-  before — review nested data on upgrade.
+  before. Review nested data on upgrade.
 
 ### Fixed
 - Data race and incorrect results under concurrent `ProcessStruct` on a shared
@@ -126,7 +129,7 @@ Contains breaking changes — see *Changed*. Still pre-1.0; see *Stability*.
 - `ProcessStruct`'s input-validation failures are now typed and wrapped in
   `*ProcessError` (cause `*InvalidTargetError` for a non-pointer-to-struct,
   `*NilTagError` for a nil tag), so `errors.As(err, &ProcessError)` works for
-  *every* error it returns — no bare `errors.New` cases remain.
+  *every* error it returns. No bare `errors.New` cases remain.
 
 ## [0.3.0] - 2026-01-23
 

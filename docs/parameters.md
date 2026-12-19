@@ -1,7 +1,18 @@
 # Parameters
 
-A directive can declare parameters by tagging its own fields with `param`. The
-library reads the tag args and fills those fields before `Handle` runs.
+Give the same directive different settings on different fields.
+Tagex converts the arguments written in a tag into values your handler
+can use directly.
+
+## Introduction
+
+The field supplies the value to process. The tag supplies the settings
+for that operation. Keeping them separate lets one range check enforce
+different bounds without a new implementation for each field.
+
+In the [Quickstart](quick-start.md#2-read-the-tag), `Doors` holds a
+door count. The tag `check:"range, min=2, max=4"` supplies the bounds.
+The directive declares two exported fields to receive them.
 
 ```go
 type RangeDirective struct {
@@ -10,90 +21,95 @@ type RangeDirective struct {
 }
 ```
 
-Applied as `check:"range, min=2, max=4"`, the args `min=2` and `max=4` are
-assigned to `Min` and `Max`.
+Tagex puts `2` into `Min` and `4` into `Max` on a copy of the directive.
+Only then does it call `Handle` with the door count. A parameter error
+stops that operation before the handler sees the value.
 
 ## required and default
 
-A `param` tag accepts two options that control what happens when the arg is
-absent:
+Parameters are required unless you say otherwise. Choose one of these
+declarations for a field on the directive.
 
-| Tag                              | Arg provided | Result                                   |
-| -------------------------------- | ------------ | ---------------------------------------- |
-| `param:"min"`                    | yes          | uses the arg value                       |
-| `param:"min"`                    | no           | error: `*MissingParamError`              |
-| `param:"min, required=false"`    | yes          | uses the arg value                       |
-| `param:"min, required=false"`    | no           | skipped; field left unchanged            |
-| `param:"min, default=2"`         | yes          | uses the arg value (default ignored)     |
-| `param:"min, default=2"`         | no           | uses the default value                   |
-| `param:"min, required=true, default=2"` | any   | error: `*ParamConflictError`             |
+| Declaration | If the argument is absent | If the argument is supplied |
+| --- | --- | --- |
+| `param:"min"` or `param:"min, required=true"` | `*MissingParamError` | Convert the argument |
+| `param:"min, required=false"` | Keep the existing field value | Convert the argument |
+| `param:"min, default=2"` | Convert `2` | Convert the argument |
 
-Parameters are **required by default**. Setting both `required` and `default` is
-a conflict — `default` already implies the parameter is optional.
+A default already makes the argument optional. Combining `default` with
+either `required=true` or `required=false` causes `*ParamConflictError`,
+even if the caller supplies the argument.
 
-Whichever value is chosen still goes through conversion and can fail with a
-`*ConversionError`.
+**Keeping a value and applying a default differ.** If the registered
+template has `Min: 1` and the tag omits `min`, `required=false` keeps
+one. With `default=2`, the handler sees two.
+
+Tagex looks up arguments by name. If the same name occurs more than
+once, the last value wins. An argument with no corresponding `param`
+field is unused. A typo in an optional name can therefore leave a
+default in effect without producing an error.
 
 ## Empty values
 
-An arg with an empty value — `check:"greet, sep="` — is **rejected** at parse
-time with a `*ParamParseError` ("malformed key value pair"). This is deliberate:
-a stray `sep=` is far more often a typo than an intentional empty string, so the
-library fails loud rather than silently accepting it.
+| Argument | Meaning |
+| --- | --- |
+| `sep=` | Malformed pair. Returns `*ParamParseError`. |
+| `sep=''` | Explicit empty string. |
+| `sep=' '` | One space. |
+| No `sep` argument | Follow the required or default rule above. |
 
-If you genuinely want an empty string, make it explicit one of three ways:
-
-- Quote it: `sep=''` is an explicit empty string (see [Quoting](#quoting-values)).
-- Mark the param optional and omit the arg — a missing `required=false` param
-  leaves the field at its zero value, which for a `string` is `""`:
-
-  ```go
-  type Greeter struct {
-      Sep string `param:"sep, required=false"`
-  }
-  // check:"greet"  ->  Sep == ""
-  ```
-
-- Or implement `ParamConverter` and map a sentinel of your choosing (for
-  example `sep=none`) to `""` in your own logic.
+An explicit empty string still goes through conversion. It is valid for a
+string parameter but fails the built-in integer conversion.
 
 ## Quoting values
 
-By default a value is delimited by the reserved characters around it: only the
-first `=` in a pair splits key from value (so `pattern=a=b` gives value `a=b`),
-but a `,` ends the pair and a `;` ends the directive. To put `,`, `;`, `=`, or
-significant leading/trailing whitespace **inside** a value, wrap it in single
-quotes:
+A comma starts the next argument and a semicolon starts the next
+directive. Enclose a value in single quotes to preserve these characters
+or leading and trailing spaces. Within a quoted value, write two single
+quotes for one literal apostrophe.
+
+| Text inside the tag | Value passed to conversion |
+| --- | --- |
+| `with='[ops, eu; urgent] '` | `"[ops, eu; urgent] "` including the final space |
+| `msg='it''s ready'` | `"it's ready"` |
+| `pattern=a=b` | `"a=b"` because only the first equals sign splits the pair |
+
+Go reads the struct tag before Tagex sees it. In this field declaration,
+write two backslashes so that Go passes one to Tagex. The single quotes
+keep the comma inside the pattern.
 
 ```go
-type Rule struct {
-    Pattern string `param:"pattern"`
+type Input struct {
+	Code string `check:"regex, pattern='\\d{1,3}'"`
 }
-// val:"regex, pattern='\d{1,3}'"  ->  Pattern == `\d{1,3}`
 ```
 
-Single quotes are used because the struct-tag value is already delimited by
-double quotes (`val:"..."`) and Go raw strings by backticks. Inside the quotes
-`,`, `;`, and `=` are literal. To include a literal single quote, double it
-(`''`): `msg='it''s here'` yields `it's here`. Whitespace inside the quotes is
-preserved, so `sep=' '` is a single space and `sep=''` is the empty string.
-
-This replaces the older advice to route structured values through a
-`ParamConverter` to dodge the delimiters — quoting handles the embedding
-directly. (A `ParamConverter` is still the tool for parsing a quoted value into a
-richer type, e.g. splitting `'1|2|3'` into a `[]int`.)
+A directive registered as `regex` receives `\d{1,3}` in its `pattern`
+parameter. Your directive decides how to use it. See the [complete
+punctuation example](cookbook.md#keep-punctuation-in-a-parameter).
 
 ## Default conversion
 
-Out of the box, `param` fields may be `string`, `int`, `int64`, `float64`, or
-`bool`. Values are parsed with `strconv`; an unparseable value yields a
-`*ConversionError`, and an unsupported field type yields a
-`*UnsupportedParamTypeError`.
+`tagex.DefaultConvert(fieldVal, raw, param)` takes a settable
+`reflect.Value`, the argument text and the parameter name for diagnostics.
+It chooses a parser using the destination's Go kind.
+
+| Kind | How the value is read |
+| --- | --- |
+| `string` | Assign the text directly |
+| `int` | `strconv.Atoi` |
+| `int64` | `strconv.ParseInt` in base 10 |
+| `float64` | `strconv.ParseFloat` with 64-bit precision |
+| `bool` | `strconv.ParseBool` |
+
+A failed parse returns `*ConversionError`. Other kinds, including slices
+and unsigned integers, produce `*UnsupportedParamTypeError`. A named type
+with an underlying supported kind uses that kind's conversion.
 
 ## Custom conversion with ParamConverter
 
-To accept richer types (slices, custom formats), implement `ParamConverter` on
-the directive:
+Use a converter when a parameter has a meaning beyond its underlying
+Go type. The directive implements this interface from package `tagex`.
 
 ```go
 type ParamConverter interface {
@@ -101,54 +117,46 @@ type ParamConverter interface {
 }
 ```
 
-When a directive implements it, `ConvertParam` is called for **every** parameter
-on that directive instead of the default converter. Handle the types you care
-about, and call `tagex.DefaultConvert` to fall back to the built-in conversions
-for the rest:
+Tagex calls `ConvertParam` for **every** supplied or defaulted parameter
+on that directive. `field` describes the parameter field on the directive.
+`fieldValue` is where you store the result. `raw` contains the text after
+Tagex has processed quoting.
 
-```go
-func (d *SumDirective) ConvertParam(field reflect.StructField, fieldValue reflect.Value, raw string) error {
-	if field.Type.Kind() == reflect.Slice && field.Type.Elem().Kind() == reflect.Int {
-		// parse raw ("1|2|3") into []int and set fieldValue
-		return nil
-	}
-	return tagex.DefaultConvert(fieldValue, raw, field.Tag.Get("param"))
-}
-```
+Parse and assign the value before returning `nil`. Returning an error
+stops the current segment. Use `tagex.NewConversionError(field, raw, target)`
+to describe a rejected value. For primitive parameters handled by the
+built-in converter, return the result of `tagex.DefaultConvert` and pass
+the parameter name as its last argument.
 
-`DefaultConvert` is also usable on its own — if you only need to map primitive
-tag args onto a struct's fields, you can call it directly instead of registering
-a directive.
-
-See the [custom-converter example](../examples/custom-converter/) for a complete
-program.
+The [list recipe](cookbook.md#parse-a-list-of-numbers) turns a single
+argument into a slice of integers. Its [complete converter](https://raw.githubusercontent.com/tedla-brandsema/tagex/29cd98d808f1a81192c01172a857e267a06bda48/examples/custom-converter/main.go)
+also shows how to delegate other kinds.
 
 ## Same type, different units
 
-A parameter's Go type alone cannot tell you how to interpret a literal.
-Consider two limits that both end up in an `int64` field called `Max`.
+Two limits can both use an `int64` field named `Max` and still need
+different parsers.
 
-| Annotation | How the directive interprets `max` | Stored limit |
+| Annotation | How the handler's limit is computed | Stored limit |
 | --- | --- | ---: |
 | `check:"bytes,max=10MiB"` | Multiply the whole MiB count by 1,048,576 | 10,485,760 bytes |
-| `check:"duration,max=250ms"` | Parse a duration and require whole milliseconds | 250 milliseconds |
+| `check:"duration,max=250ms"` | Parse a duration and require whole nonnegative milliseconds | 250 milliseconds |
 
 The application registers `bytes` and `duration` with separate parsing
-functions. Their `ConvertParam` methods convert the tag argument before
-`Handle` sees the field. The request data already uses bytes and milliseconds.
-Swapping the literals produces two conversion errors even if both input
-fields are zero. Exceeding a correctly configured limit instead produces
-a handler error.
+functions. The request data already uses bytes and milliseconds. Swapping
+the literals produces conversion errors even if both request fields are
+zero. Exceeding a correctly configured limit produces a handler error.
 
-Run `go test ./docs -run TestUnits -v` for the [complete implementation](units_test.go)
-and checks at both limits. These units are conventions of the example
-directives. Applications can define their own.
+The [unit tests for these two directives](units_test.go) check the exact
+limits, values just above them and the swapped arguments. From a Tagex
+checkout, run `go test ./docs -run TestUnits -v`. These unit conventions
+belong to those directives.
 
 ## Using parameters without directives
 
-The parameter layer stands on its own. If all you need is to map a set of string
-args onto a struct's `param`-tagged fields, call `ProcessParams` directly — no
-`Tag`, directive, or `ProcessStruct` required:
+Use `tagex.ProcessParams` when you already have a map of string arguments.
+Pass a pointer to a struct with exported parameter fields. For example,
+inside a Go function that returns an error, you can write the following.
 
 ```go
 type Config struct {
@@ -157,15 +165,13 @@ type Config struct {
 }
 
 var cfg Config
-err := tagex.ProcessParams(&cfg, map[string]string{"port": "8080"})
-// cfg.Port == 8080, cfg.Host == "localhost"
+if err := tagex.ProcessParams(&cfg, map[string]string{"port": "8080"}); err != nil {
+	return err
+}
 ```
 
-`ProcessParams`, `DefaultConvert`, and the `ParamConverter` hook are usable
-independently of the directive machinery — import Tagex and use only the
-parameter part. Because this is a lower layer, its failures are the
-parameter-specific typed errors (`*MissingParamError`, `*ConversionError`,
-`*ParamConflictError`, `*UnsupportedParamTypeError`) returned **directly**, not
-wrapped in `*ProcessError`. The `*ProcessError` envelope belongs to the
-directive-processing layer (`ProcessStruct`); branch on the specific types with
-`errors.As` here.
+Here `cfg.Port` is `8080` and `cfg.Host` is `"localhost"`. The map
+already contains individual values, so leave out tag quoting.
+`ProcessParams` writes directly to the supplied struct. If a later
+field fails, earlier assignments can remain. Parameter errors are
+returned directly without a `ProcessError` wrapper.

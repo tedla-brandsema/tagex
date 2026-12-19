@@ -1,6 +1,6 @@
 // Chained applies several directives to one field by separating them with ';'.
 // They run left to right and each MutMode result feeds the next, so this trims a
-// username, lowercases it, then enforces a maximum length — in that order.
+// username, lowercases it, then checks its length in bytes.
 package main
 
 import (

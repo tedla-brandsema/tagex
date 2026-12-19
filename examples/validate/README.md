@@ -1,13 +1,9 @@
-# validate
+# Check a value without replacing it
 
-An `EvalMode` `range` directive that checks an `int` field falls within
-`[min, max]`. `EvalMode` ignores `Handle`'s return value, so the field is never
-changed — only validated.
+From the repository root, run `go run ./examples/validate`.
+The catalog accepts door counts from two to four. The four-door listing
+passes. The five-door listing fails and retains its original count.
 
-```bash
-go run ./examples/validate
-```
-
-The second car has 5 doors and fails its `range` check; the error carries the
-tag key, field path, and directive name. See [docs/directives.md](../../docs/directives.md)
-and [docs/errors.md](../../docs/errors.md).
+The [Quickstart](../../docs/quick-start.md) explains how the tag supplies
+the limits. [Errors](../../docs/errors.md) shows how to identify a rejected
+value in your application.

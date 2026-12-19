@@ -1,15 +1,10 @@
-# chained
+# Normalize a username before checking its length
 
-Several directives on one field, separated by `;`. The field is tagged
-`clean:"trim;lower;maxlen, n=12"`: the directives run left to right, and each
-`MutMode` result feeds the next — `trim` then `lower` normalize the value, then
-`maxlen` validates it.
+Run `go run ./examples/chained` from the repository root. The field tag
+`clean:"trim;lower;maxlen, n=12"` selects three operations in order.
+The first two change the username. The third checks the result.
 
-```bash
-go run ./examples/chained
-```
-
-`"  Ada  "` normalizes to `"ada"` and passes; `"  TheLongestUsername  "` is
-trimmed and lowercased to `"thelongestusername"`, which then fails `maxlen`.
-Because a chain stops at the first failing segment, order matters — see
-[docs/directives.md](../../docs/directives.md#chaining-directives).
+The program prints `"ada"` and rejects `"thelongestusername"`.
+The sample uses Go's `len`, so its limit is in bytes. All names here are
+ASCII. [Change the order](../../docs/cookbook.md#normalize-a-name) to see
+why a length check on the original input can reject a valid name.
