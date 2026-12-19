@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 704" role="img" aria-labelledby="title desc">
+  <title id="title">Inside ProcessStruct</title>
+  <desc id="desc">For valid inputs, Before can stop the call early. Otherwise the field walk selects Failure on error or Success on completion. Hook errors return to the caller.</desc>
+  <style>
+    text { font: 18px sans-serif; fill: #183044; text-anchor: middle }
+    .code { font: bold 21px monospace }
+    .label { font: bold 15px sans-serif; letter-spacing: 1.5px; fill: #426073 }
+    .edge { stroke: #426073; stroke-width: 2.5; fill: none; marker-end: url(#arrow) }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0L8 4L0 8Z" fill="#426073"/>
+    </marker>
+  </defs>
+  <rect width="640" height="704" rx="18" fill="#f3f6fa"/>
+  <text x="320" y="36" class="label">TAGEX  /  EXECUTION ORDER</text>
+  <rect x="28" y="56" width="584" height="72" rx="12" fill="#16344a"/>
+  <text x="320" y="87" class="code" style="fill:white">ProcessStruct(&amp;car)</text>
+  <text x="320" y="113" style="fill:#deedf5">Validate input before calling hooks</text>
+  <path class="edge" d="M188 128V177"/>
+  <text x="271" y="158">Valid input</text>
+  <rect x="28" y="180" width="320" height="82" rx="12" fill="#dce8f9" stroke="#88a8da"/>
+  <text x="188" y="212" class="code">Before()</text>
+  <text x="188" y="242">Optional precondition</text>
+  <path class="edge" d="M348 221H441"/>
+  <text x="396" y="208">Error</text>
+  <rect x="444" y="180" width="168" height="82" rx="12" fill="#ffe6d9" stroke="#c87952"/>
+  <text x="528" y="212" font-weight="bold">Return error</text>
+  <text x="528" y="242">Skip the rest</text>
+  <path class="edge" d="M188 262V321"/>
+  <text x="300" y="298">Passed or absent</text>
+  <rect x="28" y="324" width="584" height="83" rx="12" fill="#fff" stroke="#94a9bb"/>
+  <text x="320" y="357" class="code">Process fields</text>
+  <text x="320" y="385">Match tags, bind parameters and run directives</text>
+  <path class="edge" d="M168 407V480"/>
+  <path class="edge" d="M472 407V480"/>
+  <text x="107" y="448">Error</text>
+  <text x="539" y="448">Passed</text>
+  <rect x="28" y="483" width="280" height="115" rx="12" fill="#ffe6d9" stroke="#c87952"/>
+  <text x="168" y="511" class="label">OPTIONAL HOOK</text>
+  <text x="168" y="546" class="code">Failure(cause)</text>
+  <text x="168" y="578">Keep cause if hook passes</text>
+  <rect x="332" y="483" width="280" height="115" rx="12" fill="#d6f3eb" stroke="#4a9e8a"/>
+  <text x="472" y="511" class="label">OPTIONAL HOOK</text>
+  <text x="472" y="546" class="code">Success()</text>
+  <text x="472" y="578">Return nil if hook passes</text>
+  <path class="edge" d="M168 598V634"/>
+  <path class="edge" d="M472 598V634"/>
+  <rect x="28" y="637" width="584" height="46" rx="10" fill="#16344a"/>
+  <text x="320" y="667" style="fill:white">Either hook can return an error to the caller</text>
+</svg>

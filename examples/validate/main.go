@@ -25,14 +25,14 @@ func (d *RangeDirective) Handle(val int) (int, error) {
 	return val, nil
 }
 
+type Car struct {
+	Name  string
+	Doors int `check:"range, min=2, max=4"`
+}
+
 func main() {
 	checkTag := tagex.NewTag("check")
 	tagex.MustRegisterDirective(checkTag, &RangeDirective{})
-
-	type Car struct {
-		Name  string
-		Doors int `check:"range, min=2, max=4"`
-	}
 
 	cars := []Car{
 		{Name: "Citroën 2CV", Doors: 4},
@@ -46,7 +46,4 @@ func main() {
 		}
 		fmt.Printf("%s passed\n", car.Name)
 	}
-	// Output:
-	// Citroën 2CV passed
-	// VW Golf failed: tag "check" error: directive processing field "Doors" directive "range": value 5 out of range [2, 4]
 }

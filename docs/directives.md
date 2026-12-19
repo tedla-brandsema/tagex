@@ -125,9 +125,7 @@ including map values (each is processed as an addressable copy and stored back).
 Not recursed: interface-typed fields, and map *keys*. Recursion is bounded: a
 self-referential graph (a value that reaches itself through a pointer, slice, or
 map) stops at a generous depth limit and returns a `*ProcessError` wrapping a
-`*MaxDepthError` rather than overflowing the stack, so processing data of unknown
-shape is safe. Real structs nest nowhere near the limit, so acyclic data is never
-affected.
+`*MaxDepthError` rather than overflowing the stack, so a sufficiently deep acyclic value can also reach the limit.
 
 ## Concurrency
 
@@ -136,7 +134,8 @@ Registering directives is the only operation that mutates a `Tag`, so register
 all directives during setup; after that, any number of goroutines may call
 `ProcessStruct` on the same `Tag` concurrently. Per-call parameter state is kept
 on a per-invocation copy of the directive, never on the shared registered
-instance, so concurrent calls don't interfere.
+instance. The copy is shallow. Synchronize shared state behind pointers,
+slices or maps yourself, and avoid concurrent writes to the same input.
 
 ## Notes
 

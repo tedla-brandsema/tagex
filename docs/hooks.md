@@ -18,17 +18,26 @@ type FailurePostProcessor interface {
 }
 ```
 
-The order during `ProcessStruct`:
+## Hook order
 
-1. `Before()` runs first. If it returns an error, processing stops and no
-   directives run.
-2. Directives run over the struct's fields.
-3. On success, `Success()` runs.
-4. On the first directive failure, `Failure(cause)` runs with the underlying
-   error, and `ProcessStruct` returns that cause.
+For valid inputs, the hooks belong to the value passed to the call.
+Walking into a nested struct does not start another hook cycle.
 
-A hook returning an error is wrapped in a `*HookError` (carrying the hook name
-and, for `Failure`, the original `cause`). Example:
+| Event | Next step |
+| --- | --- |
+| `Before()` returns an error | Return immediately. No fields or post-processing hooks run. |
+| `Before()` succeeds or is absent | Process the fields. |
+| Field processing fails | Call `Failure(cause)` if present. Returning nil preserves the processing error. |
+| All fields succeed | Call `Success()` if present. Its own error returns directly to the caller through the hook error wrappers. |
+
+`ProcessStruct` stops at the first processing error. With
+[`ProcessStructAll`](errors.md#collecting-every-error), accumulated field
+errors reach `Failure` together once. A structural error stops either walk
+and takes precedence over accumulated errors.
+
+A hook error returns as a `*ProcessError` wrapping a `*HookError`. A failing
+`Failure` hook also retains the original processing cause in `HookError.Cause`.
+See the [execution diagram](architecture.md#execution-order).
 
 ```go
 type Record struct {
@@ -42,10 +51,6 @@ func (r *Record) Failure(cause error) error {
 	return nil
 }
 ```
-
-Returning `nil` from `Failure` lets the original directive error propagate as the
-result of `ProcessStruct`; returning a non-nil error from a hook replaces the
-result with a `*HookError`.
 
 ## Using hooks without tag processing
 

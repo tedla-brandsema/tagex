@@ -6,10 +6,9 @@ concrete type and `errors.Is`/`Unwrap` to follow the chain.
 
 ## ProcessError
 
-`*ProcessError` is the top-level wrapper for **every** failure from
-`ProcessStruct` — including structural ones like exceeding the nesting limit — so
-`errors.As(err, &pe)` is the one handhold that always works; the specific kind is
-the `Cause`. (The lower-level [`ProcessParams`](parameters.md#using-parameters-without-directives)
+Use `errors.As(err, &pe)` to find the `*ProcessError` describing the stage
+and location of a processing failure, including structural failures.
+Its `Cause` identifies the specific error. (The lower-level [`ProcessParams`](parameters.md#using-parameters-without-directives)
 layer returns its parameter-typed errors directly, not wrapped in
 `*ProcessError`.) Its fields locate the failure:
 
@@ -31,8 +30,8 @@ if err := checkTag.ProcessStruct(&car); err != nil {
 }
 ```
 
-When processing multiple tags, the error is additionally wrapped in a
-`*TagError` carrying the offending `TagKey`.
+A tagged field failure has an outer `*TagError` carrying the offending
+`TagKey`, even when processing a single tag.
 
 ## Collecting every error
 

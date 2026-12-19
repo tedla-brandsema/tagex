@@ -18,6 +18,15 @@ frozen, and breaking changes thereafter require a major bump.
 
 ## [Unreleased]
 
+### Added
+
+- A tested range lesson, practical recipes and an illustrated execution model.
+- Checks for stale examples, local documentation links and diagram assets.
+
+### Changed
+
+- Clarified when failure hooks run and how to inspect tagged field errors.
+
 ## [0.5.0] - 2026-06-27
 
 Contains a breaking change — see *Changed*. Still pre-1.0; see *Stability*.

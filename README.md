@@ -37,7 +37,7 @@ arrays, and maps of structs) to apply it:
 Requires **Go 1.22** or later.
 
 ```bash
-go get -u github.com/tedla-brandsema/tagex@latest
+go get github.com/tedla-brandsema/tagex@v0.5.0
 ```
 
 ```go
@@ -46,38 +46,11 @@ import "github.com/tedla-brandsema/tagex"
 
 ## Quick start
 
-Implement a directive, register it under a tag key, and process a struct pointer:
+Run `go run ./examples/validate` from the repository root. The same range
+directive accepts four doors and rejects five. Follow the [worked example](docs/quick-start.md)
+to see how the tag selects the rule and supplies its bounds.
 
-```go
-type RangeDirective struct {
-	Min int `param:"min"`
-	Max int `param:"max"`
-}
-
-func (d *RangeDirective) Name() string              { return "range" }
-func (d *RangeDirective) Mode() tagex.DirectiveMode { return tagex.EvalMode }
-func (d *RangeDirective) Handle(val int) (int, error) {
-	if val < d.Min || val > d.Max {
-		return val, fmt.Errorf("value %d out of range [%d, %d]", val, d.Min, d.Max)
-	}
-	return val, nil
-}
-
-func main() {
-	checkTag := tagex.NewTag("check")
-	tagex.MustRegisterDirective(checkTag, &RangeDirective{})
-
-	type Car struct {
-		Doors int `check:"range, min=2, max=4"`
-	}
-
-	car := Car{Doors: 4}
-	err := checkTag.ProcessStruct(&car) // err == nil
-	fmt.Println(err)
-}
-```
-
-The full step-by-step is in the [quick start](docs/quick-start.md).
+[Overview](docs/index.md) · [Learn](docs/quick-start.md) · [Reference](docs/index.md#reference) · [Cookbook](docs/cookbook.md) · [Architecture](docs/architecture.md)
 
 ## Core concepts
 

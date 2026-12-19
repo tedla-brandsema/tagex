@@ -49,3 +49,17 @@ adoption. Hold to these, and say when you're unsure rather than guessing.
 Start by reading the public API surface and the tests, running the suite with
 `-race` and `-cover`, then give an honest readiness assessment in the shape of
 #4 before proposing any changes.
+
+## Maintaining the illustrated guides
+
+Edit the validation program and its Example output in examples/validate,
+or the chain and quoting examples in example_test.go. Run
+`go test ./docs -run TestPublishedExamples -update` to refresh the marked
+blocks in docs/quick-start.md and docs/cookbook.md. Review the diff, then
+run `go test -count=1 ./...` without the update flag. Keep the handwritten
+reference fragments separate from those executable examples.
+
+The SVG files in docs/assets are editable sources. Check lifecycle.svg
+against TestDocumentedLifecycle and range-directive.svg against TestDoorRange
+and the validation Example. Review labels and arrows at narrow and wide
+widths whenever these paths change. The XML checks cannot verify meaning.
