@@ -1,9 +1,9 @@
 # Cookbook
 
-Run the commands from the repository root. The excerpts come from tests in
+Run the commands from the repository root. The first two excerpts come from tests in
 package `tagex`, so they use unqualified function names. In your own package,
 use `tagex.NewTag` and `tagex.MustRegisterDirective`. For a standalone program,
-start with the [range lesson](quick-start.md).
+see the [worker policy](#limit-a-setting) or the [range lesson](quick-start.md).
 
 ## Normalize a name
 
@@ -57,11 +57,81 @@ See the [quoting rules](parameters.md#quoting-values) for embedded quotes.
 
 ## Limit a setting
 
-A job requests 32 workers but its tier permits 12. If the job can run with
-fewer workers, use a mutation that caps the value at 12. If scaling it down
-would change the result, reject the request with an evaluation instead.
-[Run the clamp example](../examples/mutate/) to see the same choice applied
-to a volume setting.
+A job requests twelve workers. The free plan allows four and the premium
+plan allows sixteen. If the work can run with fewer workers, cap the
+request. If reducing the count would change the result, reject it instead.
+
+The field declares `plan:"limit"`. The caller selects the plan at runtime
+by passing **one** of two registries. Both define `limit`, each with its own
+ceiling. Passing both to the same walk would apply both limits.
+
+Run `go run ./examples/policy` to compare the same request under both plans.
+
+<!-- policy -->
+```go
+// Policy applies different worker limits to the same job definition.
+package main
+
+import (
+	"fmt"
+
+	"github.com/tedla-brandsema/tagex"
+)
+
+type limit struct{ ceiling int }
+
+func (*limit) Name() string              { return "limit" }
+func (*limit) Mode() tagex.DirectiveMode { return tagex.MutMode }
+func (d *limit) Handle(n int) (int, error) {
+	if n < 1 {
+		return n, fmt.Errorf("workers must be positive")
+	}
+	return min(n, d.ceiling), nil
+}
+
+func policy(ceiling int) *tagex.Tag {
+	tag := tagex.NewTag("plan")
+	tagex.MustRegisterDirective(tag, &limit{ceiling: ceiling})
+	return tag
+}
+
+type Job struct {
+	Workers int `plan:"limit"`
+	queued  bool
+}
+
+func (j *Job) Success() error {
+	j.queued = true // Stand in for a queue operation.
+	return nil
+}
+
+func main() {
+	free, premium := policy(4), policy(16)
+	for _, request := range []struct {
+		plan    *tagex.Tag
+		workers int
+	}{{free, 12}, {premium, 12}, {free, 0}} {
+		job := Job{Workers: request.workers}
+		err := request.plan.ProcessStruct(&job)
+		fmt.Printf("requested=%d workers=%d queued=%t error=%t\n", request.workers, job.Workers, job.queued, err != nil)
+	}
+}
+```
+<!-- end -->
+
+<!-- policy-output -->
+```text
+requested=12 workers=4 queued=true error=false
+requested=12 workers=12 queued=true error=false
+requested=0 workers=0 queued=false error=true
+```
+<!-- end -->
+
+The first two jobs reach `Success` with different worker counts. Zero
+workers is invalid under either plan, so the third job never reaches the
+queue. Each attempt starts with a fresh job because the cap changes it
+in place. For a fixed limit in the annotation itself, see the
+[volume example](../examples/mutate/).
 
 ## Parse a list of numbers
 
@@ -73,8 +143,13 @@ also shows how to delegate other parameters to the default converter.
 
 ## Act on success
 
-An import should only enqueue a record after every rule has passed. Put
-that action in the input's success hook, and handle an enqueue error at
-the call site. Use a failure hook for processing errors. A failed
-precondition needs its own handling. Follow the [execution order](architecture.md#execution-order)
+The [job example](#limit-a-setting) separates a reusable field operation
+from a decision about the whole job. A preview could use the same directive
+on a different root type with no queue hook.
+
+Entering `Success` means the selected field walk succeeded. Enqueuing can
+still fail. Return that error and check the result of `ProcessStruct`.
+`Failure` handles walk failures only. If `Before` acquires a resource,
+arrange cleanup for every exit path, including errors in `Before` or
+`Success`. Tagex cannot undo external writes. Follow the [execution order](architecture.md#execution-order)
 and run `go test -run '^TestDocumentedLifecycle$' .` to check the paths.

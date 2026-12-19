@@ -123,6 +123,27 @@ a directive.
 See the [custom-converter example](../examples/custom-converter/) for a complete
 program.
 
+## Same type, different units
+
+A parameter's Go type alone cannot tell you how to interpret a literal.
+Consider two limits that both end up in an `int64` field called `Max`.
+
+| Annotation | How the directive interprets `max` | Stored limit |
+| --- | --- | ---: |
+| `check:"bytes,max=10MiB"` | Multiply the whole MiB count by 1,048,576 | 10,485,760 bytes |
+| `check:"duration,max=250ms"` | Parse a duration and require whole milliseconds | 250 milliseconds |
+
+The application registers `bytes` and `duration` with separate parsing
+functions. Their `ConvertParam` methods convert the tag argument before
+`Handle` sees the field. The request data already uses bytes and milliseconds.
+Swapping the literals produces two conversion errors even if both input
+fields are zero. Exceeding a correctly configured limit instead produces
+a handler error.
+
+Run `go test ./docs -run TestUnits -v` for the [complete implementation](units_test.go)
+and checks at both limits. These units are conventions of the example
+directives. Applications can define their own.
+
 ## Using parameters without directives
 
 The parameter layer stands on its own. If all you need is to map a set of string

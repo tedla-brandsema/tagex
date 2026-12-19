@@ -46,6 +46,20 @@ import "github.com/tedla-brandsema/tagex"
 
 ## Quick start
 
+Implement `Directive[T]` for the field type, create a tag with
+`tagex.NewTag` and register the handler under its name. For example,
+after defining the [range directive and Car](examples/validate/main.go),
+the caller connects them in three steps.
+
+```go
+check := tagex.NewTag("check")
+tagex.MustRegisterDirective(check, &RangeDirective{})
+err := check.ProcessStruct(&car)
+```
+
+Pass several tags to `tagex.ProcessStruct(&car, check, other)` for a single
+walk, or use `ProcessStructAll` to collect field errors.
+
 Run `go run ./examples/validate` from the repository root. The same range
 directive accepts four doors and rejects five. Follow the [worked example](docs/quick-start.md)
 to see how the tag selects the rule and supplies its bounds.
@@ -65,6 +79,7 @@ to see how the tag selects the rule and supplies its bounds.
 
 Runnable programs in [examples/](examples/) — run one with `go run ./examples/<name>`:
 
+- [policy](examples/policy/) — apply different worker limits to the same job type and queue only successful jobs.
 - [validate](examples/validate/) — an `EvalMode` directive that checks a field without changing it.
 - [mutate](examples/mutate/) — a `MutMode` directive whose result is written back to the field.
 - [chained](examples/chained/) — several directives on one field with `;`, run left to right.

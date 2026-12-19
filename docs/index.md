@@ -1,11 +1,26 @@
 # Tagex overview
 
-A struct tag describes a rule. Your Go code gives the rule its meaning.
-Use Tagex when several fields share a behavior but need different parameters.
-For a single field with a one-off check, a direct Go call may be simpler.
+Use Tagex to put the choice of operation next to the field it affects.
+A field annotation names the operation, the caller supplies the registry
+that resolves that name, and a typed Go directive implements it. The root
+struct can decide what happens after all selected operations succeed.
 
-For example, the same range directive can check a door count or a seat count.
-The tag supplies the bounds. Changing the field's bounds leaves the handler alone.
+## What should happen to the value?
+
+| Goal | Design |
+| --- | --- |
+| Normalize an imported identifier | [Chain mutations](cookbook.md#normalize-a-name) to trim and uppercase it. |
+| Adapt a request to an account plan | [Choose a registry](cookbook.md#limit-a-setting) with the appropriate worker cap. |
+| Reject an invalid value | [Evaluate the field](quick-start.md) and return an error. |
+| Interpret a domain-specific limit | [Choose a converter](parameters.md#same-type-different-units) for bytes or durations. |
+| Enqueue a processed job | [Use the root’s success hook](cookbook.md#act-on-success) once the walk succeeds. |
+
+Validation is one use of `EvalMode`. Tagex ignores the returned value in
+that mode. If you need a pure check, keep side effects out of the handler
+and avoid modifying data behind pointers, maps or slices.
+
+The [parameter binder](parameters.md#using-parameters-without-directives) and
+[hook helpers](hooks.md#using-hooks-without-tag-processing) can also run independently.
 
 ## Learn
 

@@ -48,20 +48,26 @@ func body(t *testing.T, path, name string) string {
 	return ""
 }
 
-func TestPublishedExamples(t *testing.T) {
-	result := body(t, "../examples/validate/main_test.go", "Example")
+func outputFor(t *testing.T, name string) string {
+	t.Helper()
+	result := body(t, "../examples/"+name+"/main_test.go", "Example")
 	_, output, ok := strings.Cut(result, "// Output:\n")
 	if !ok {
-		t.Fatal("expected a multiline output for the range lesson")
+		t.Fatalf("expected multiline output for %s", name)
 	}
-	output = strings.TrimPrefix(strings.ReplaceAll(output, "\n// ", "\n"), "// ")
+	return "text\n" + strings.TrimPrefix(strings.ReplaceAll(output, "\n// ", "\n"), "// ")
+}
+
+func TestPublishedExamples(t *testing.T) {
 	blocks := map[string]string{
-		"validate": "go\n" + strings.TrimSpace(read(t, "../examples/validate/main.go")),
-		"result":   "text\n" + output,
-		"chain":    "go\n" + body(t, "../example_test.go", "Example_chainedDirectives"),
-		"quote":    "go\n" + body(t, "../example_test.go", "Example_quotedValue"),
+		"validate":      "go\n" + strings.TrimSpace(read(t, "../examples/validate/main.go")),
+		"result":        outputFor(t, "validate"),
+		"policy":        "go\n" + strings.TrimSpace(read(t, "../examples/policy/main.go")),
+		"policy-output": outputFor(t, "policy"),
+		"chain":         "go\n" + body(t, "../example_test.go", "Example_chainedDirectives"),
+		"quote":         "go\n" + body(t, "../example_test.go", "Example_quotedValue"),
 	}
-	for _, page := range []string{"quick-start.md", "cookbook.md"} {
+	for page, count := range map[string]int{"quick-start.md": 2, "cookbook.md": 4} {
 		src := read(t, page)
 		want := src
 		for id, code := range blocks {
@@ -77,7 +83,7 @@ func TestPublishedExamples(t *testing.T) {
 			want = before + start + "```" + code + "\n```\n<!-- end -->" + after
 			delete(blocks, id)
 		}
-		if strings.Count(want, "<!-- end -->") != 2 || strings.Count(want, "\n```") != 4 {
+		if strings.Count(want, "<!-- end -->") != count || strings.Count(want, "\n```") != 2*count {
 			t.Fatalf("%s: unexpected example blocks", page)
 		}
 		if want != src {
@@ -149,7 +155,7 @@ func TestLocalLinks(t *testing.T) {
 		}
 	}
 	t.Logf("%d relative links across %d pages including README", count, len(pages)+1)
-	for _, file := range []string{"assets/lifecycle.svg", "assets/range-directive.svg"} {
+	for _, file := range []string{"assets/dispatch.svg", "assets/lifecycle.svg", "assets/range-directive.svg"} {
 		if !seen[filepath.Join(root, file)] {
 			t.Errorf("unlinked diagram %s", file)
 		}

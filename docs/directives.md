@@ -86,9 +86,9 @@ Two consequences worth knowing:
   failure, a `MutMode` segment that already ran has still written to the field.
   Under `ProcessStructAll` (which records the error and continues to other
   fields), that field keeps its partially transformed value. `ProcessStruct`
-  surfaces the same partial state on the failing field before returning. If you
-  need all-or-nothing field mutation, validate before you mutate
-  (`length;trim`, not `trim;length`).
+  can also leave partial changes. See [map write-back and recovery](architecture.md#mutation-and-recovery)
+  for when those changes reach the original value. Reversing the chain
+  changes the input to the check and cannot guarantee an atomic update.
 
 For a runnable program, see the [chained example](../examples/chained/).
 
@@ -120,7 +120,8 @@ Processing recurses into exported fields, descending through:
 Field paths in errors use dotted notation with indices for elements and keys, so
 a failure deep in a collection is reported with its full path — `Wheels[2].PSI`,
 `ByVIN[1HGCM].Doors`. `MutMode` directives write back through all of these,
-including map values (each is processed as an addressable copy and stored back).
+including map values when processing of the entry completes. Map iteration order
+is unspecified, so the first reported map failure can vary.
 
 Not recursed: interface-typed fields, and map *keys*. Recursion is bounded: a
 self-referential graph (a value that reaches itself through a pointer, slice, or

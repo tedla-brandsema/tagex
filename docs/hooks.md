@@ -69,10 +69,14 @@ if err := tagex.InvokePreProcessor(order); err != nil {
 // ... do work ...
 
 if err := doWork(order); err != nil {
-	return tagex.InvokeFailurePostProcessor(order, err)
+	hookErr := tagex.InvokeFailurePostProcessor(order, err)
+	return errors.Join(err, hookErr)
 }
 return tagex.InvokeSuccessPostProcessor(order)
 ```
+
+The failure helper returns only the hook’s error. Here `errors.Join` keeps the
+original work error even when the hook succeeds or is absent.
 
 Each `Invoke*` function calls the corresponding method if the value implements
 the interface and is a no-op otherwise. The value can be any type that

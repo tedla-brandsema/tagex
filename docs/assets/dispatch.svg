@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 511" role="img" aria-labelledby="title description">
+  <title id="title">How a field reaches its handler</title>
+  <desc id="description">The registry supplies a template. A field supplies arguments and a value. Arguments configure a per-call copy, whose Handle method receives the value. Only a successful MutMode result is assigned.</desc>
+  <style>
+    text { font: 18px sans-serif; fill:#183044; text-anchor:middle }
+    .label { font:bold 15px sans-serif; letter-spacing:1.4px; fill:#426073 }
+    .title { font:bold 27px sans-serif }
+    .code { font:bold 19px monospace }
+    .small { font:17px sans-serif }
+    .arrow { fill:none; stroke:#526d85; stroke-width:2.4; marker-end:url(#arrow) }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 0L7 3.5L0 7Z" fill="#526d85"/>
+    </marker>
+  </defs>
+  <rect width="640" height="511" rx="18" fill="#f3f6fa"/>
+  <text x="30" y="36" class="label" style="text-anchor:start">TAGEX  /  ARCHITECTURE</text>
+  <text x="30" y="74" class="title" style="text-anchor:start">How a field reaches its handler</text>
+  <rect x="24" y="104" width="284" height="82" rx="12" fill="#dce8f9" stroke="#88a8da"/>
+  <text x="166" y="137" class="code">Tag registry</text>
+  <text x="166" y="166">Directive template</text>
+  <path class="arrow" d="M166 186V223"/>
+  <rect x="332" y="104" width="284" height="82" rx="12" fill="#dce8f9" stroke="#88a8da"/>
+  <text x="474" y="137" class="code">Field annotation</text>
+  <text x="474" y="166">Name and arguments</text>
+  <path class="arrow" d="M474 186V223"/>
+  <rect x="84" y="227" width="472" height="78" rx="12" fill="#ffffff" stroke="#94a9bb"/>
+  <text x="320" y="258" class="code">Per-call directive</text>
+  <text x="320" y="285">Bind parameters on a shallow copy</text>
+  <path class="arrow" d="M320 305V343"/>
+  <rect x="24" y="347" width="205" height="64" rx="12" fill="#ffffff" stroke="#94a9bb"/>
+  <text x="126" y="385">Field value</text>
+  <path class="arrow" d="M229 379H260"/>
+  <rect x="264" y="347" width="292" height="64" rx="12" fill="#16344a" stroke="#16344a"/>
+  <text x="410" y="385" class="code" style="fill:#ffffff;">Handle(T)</text>
+  <path class="arrow" d="M410 411V443"/>
+  <rect x="24" y="447" width="592" height="46" rx="12" fill="#d6f3eb" stroke="#4a9e8a"/>
+  <text x="320" y="476" class="small">Only a successful MutMode result replaces the field</text>
+</svg>

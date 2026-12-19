@@ -20,6 +20,8 @@ frozen, and breaking changes thereafter require a major bump.
 
 ### Added
 
+- A worker policy example and checked conversions for byte and duration limits.
+- An illustrated account of typed dispatch and tests for map write-back after a chain fails.
 - A tested range lesson, practical recipes and an illustrated execution model.
 - Checks for stale examples, local documentation links and diagram assets.
 
